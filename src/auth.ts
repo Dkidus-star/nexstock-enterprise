@@ -4,6 +4,7 @@ import { z } from "zod";
 import { authConfig } from "@/auth.config";
 import { db } from "@/prisma/db";
 import { verifyPassword } from "@/lib/password";
+import type { TenantMembership } from "@/types/next-auth";
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -33,10 +34,24 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         );
         if (!isValid) return null;
 
+        const rawMemberships = await db.orm.public.Membership.where({
+          userId: user.id,
+        })
+          .include("organization")
+          .all();
+
+        const memberships: TenantMembership[] = rawMemberships.map((m) => ({
+          organizationId: m.organizationId,
+          orgSlug: m.organization.slug,
+          orgName: m.organization.name,
+          role: m.role,
+        }));
+
         return {
           id: user.id,
           email: user.email,
           name: user.name,
+          memberships,
         };
       },
     }),
